@@ -1,0 +1,31 @@
+name: CronBeat Heartbeat
+description: Ping CronBeat at the end of a job so you get alerted when a scheduled workflow is skipped, late or failing.
+author: Brie Lab
+branding:
+  icon: activity
+  color: green
+inputs:
+  key:
+    description: Your CronBeat ping key (store it as a secret, e.g. secrets.CRONBEAT_KEY).
+    required: true
+  status:
+    description: "success (default), fail or start. Use fail in a step with if: failure()."
+    required: false
+    default: success
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CB_KEY: ${{ inputs.key }}
+        CB_STATUS: ${{ inputs.status }}
+      run: |
+        set -euo pipefail
+        case "$CB_STATUS" in
+          success) suffix="" ;;
+          fail|start) suffix="/$CB_STATUS" ;;
+          *) echo "status must be success, fail or start"; exit 1 ;;
+        esac
+        if ! [[ "$CB_KEY" =~ ^[A-Za-z0-9]{8,64}$ ]]; then echo "key looks invalid"; exit 1; fi
+        curl -fsS -m 10 --retry 3 "https://rtekfsmupinxncwigmnf.supabase.co/functions/v1/api/ping/${CB_KEY}${suffix}" >/dev/null
+        echo "CronBeat ping sent (${CB_STATUS})"
